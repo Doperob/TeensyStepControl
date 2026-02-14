@@ -1,0 +1,46 @@
+#######################################
+# Syntax Coloring Map For TeensyStep4
+#######################################
+
+#######################################
+# Datatypes (KEYWORD1)
+#######################################
+
+TeensyStep4	KEYWORD1
+Stepper	KEYWORD1
+RotateControl	KEYWORD1
+StepControl	KEYWORD1
+
+#######################################
+# Methods and Functions (KEYWORD2)
+#######################################
+
+# Stepper methods
+setMaxSpeed	KEYWORD2
+setAcceleration	KEYWORD2
+setDeceleration	KEYWORD2
+setStepPinPolarity	KEYWORD2
+setInverseRotation	KEYWORD2
+getPosition	KEYWORD2
+setPosition	KEYWORD2
+getSpeed	KEYWORD2
+
+# RotateControl methods
+rotateAsync	KEYWORD2
+stop	KEYWORD2
+emergencyStop	KEYWORD2
+setSpeed	KEYWORD2
+overrideSpeed	KEYWORD2
+isRunning	KEYWORD2
+getCurrentSpeed	KEYWORD2
+
+# StepControl methods
+move	KEYWORD2
+moveAsync	KEYWORD2
+
+#######################################
+# Constants (LITERAL1)
+#######################################
+
+MAX_VELOCITY	LITERAL1
+MAX_ACCELERATION	LITERAL1
