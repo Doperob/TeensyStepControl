@@ -22,8 +22,9 @@ namespace TeensyStep4
     {
         if (running)
         {
-            emergencyStop();
-            delay(10);
+            motor = &m;
+            activeInstance = this;
+            return;
         }
 
         motor = &m;
@@ -190,7 +191,6 @@ namespace TeensyStep4
         if (currentDir != motor->direction)
         {
             motor->setDirection(currentDir);
-            delayMicroseconds(5);
         }
         
         // Update step timer

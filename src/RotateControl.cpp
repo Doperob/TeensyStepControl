@@ -23,8 +23,6 @@ namespace TeensyStep4
     {
         if (running)
         {
-            // Already running — just update the motor reference if different,
-            // do NOT call emergencyStop()+delay() which blocks the main loop.
             motor = &m;
             activeInstance = this;
             stopping = false;
@@ -146,10 +144,6 @@ namespace TeensyStep4
         {
             // Change direction and start accelerating
             motor->setDirection(targetDir);
-            // NOTE: No delayMicroseconds() here — this runs inside an IntervalTimer
-            // ISR where interrupts are disabled; micros() never advances = infinite spin.
-            // The direction pin setup time is satisfied by the ISR execution time itself
-            // before the step timer fires again.
             currentSpeed = targetDir * min(delta, absTargetSpeed);
         }
         // CASE 3: Same direction, adjust speed
