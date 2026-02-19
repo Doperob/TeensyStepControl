@@ -23,42 +23,30 @@ namespace TeensyStep4
     {
         if (running)
         {
-            emergencyStop();
-            delay(10);
+            // Already running — just update the motor reference if different,
+            // do NOT call emergencyStop()+delay() which blocks the main loop.
+            motor = &m;
+            activeInstance = this;
+            stopping = false;
+            return;
         }
 
         motor = &m;
         activeInstance = this;
         running = true;
         stopping = false;
-        
-        // Start at current speed (likely 0)
         targetSpeed = 0.0f;
-        
-        // Set initial direction
+
         if (motor->currentSpeed >= 0)
-        {
             motor->setDirection(1);
-        }
         else
-        {
             motor->setDirection(-1);
-        }
-        
-        // Start timers
-        accelTimer.begin(accelISR, accelUpdatePeriod * 1000);  // Convert to microseconds
-        
-        // Start step timer if speed > 0
-        if (abs(motor->currentSpeed) > 1.0f)
-        {
-            float interval = 1000000.0f / abs(motor->currentSpeed);
-            stepTimer.begin(stepISR, interval);
-            stepTimerActive = true;
-        }
-        else
-        {
-            stepTimerActive = false;
-        }
+
+        // Start acceleration timer (drives speed ramp)
+        accelTimer.begin(accelISR, accelUpdatePeriod * 1000);
+
+        // Step timer starts only once accel brings speed above threshold
+        stepTimerActive = false;
     }
 
     void RotateControl::stop()
@@ -158,7 +146,10 @@ namespace TeensyStep4
         {
             // Change direction and start accelerating
             motor->setDirection(targetDir);
-            delayMicroseconds(5);  // Direction setup time
+            // NOTE: No delayMicroseconds() here — this runs inside an IntervalTimer
+            // ISR where interrupts are disabled; micros() never advances = infinite spin.
+            // The direction pin setup time is satisfied by the ISR execution time itself
+            // before the step timer fires again.
             currentSpeed = targetDir * min(delta, absTargetSpeed);
         }
         // CASE 3: Same direction, adjust speed
