@@ -1,222 +1,305 @@
 #include "RotateControl.h"
+#include <algorithm>
 
 namespace TeensyStep4
 {
-    RotateControl* RotateControl::activeInstance = nullptr;
+    // ── Static member initialisation ─────────────────────────────────────────
 
-    RotateControl::RotateControl()
-        : motor(nullptr),
+    RotateControl* RotateControl::instances[MaxInstances] = { nullptr, nullptr, nullptr, nullptr };
+
+    void RotateControl::stepISR0()  { if (instances[0]) instances[0]->doStep();  }
+    void RotateControl::stepISR1()  { if (instances[1]) instances[1]->doStep();  }
+    void RotateControl::stepISR2()  { if (instances[2]) instances[2]->doStep();  }
+    void RotateControl::stepISR3()  { if (instances[3]) instances[3]->doStep();  }
+    void RotateControl::accelISR0() { if (instances[0]) instances[0]->doAccel(); }
+    void RotateControl::accelISR1() { if (instances[1]) instances[1]->doAccel(); }
+    void RotateControl::accelISR2() { if (instances[2]) instances[2]->doAccel(); }
+    void RotateControl::accelISR3() { if (instances[3]) instances[3]->doAccel(); }
+
+    const RotateControl::VoidFunc RotateControl::stepISRs [MaxInstances] = { stepISR0, stepISR1, stepISR2, stepISR3 };
+    const RotateControl::VoidFunc RotateControl::accelISRs[MaxInstances] = { accelISR0, accelISR1, accelISR2, accelISR3 };
+
+    // ── Constructor / Destructor ──────────────────────────────────────────────
+
+    RotateControl::RotateControl(unsigned pulseWidth, unsigned accUpdatePeriod)
+        : id(-1),
+          leadMotor(nullptr),
+          motorCount(0),
           running(false),
           stepTimerActive(false),
           targetSpeed(0.0f),
           stopping(false),
-          accelUpdatePeriod(5.0f)  // 5ms = 200 Hz accel updates
+          accelUpdatePeriodMs(accUpdatePeriod / 1000.0f),
+          pulseWidthUs(pulseWidth),
+          accelOverrideFactor(1.0f),
+          speedOriginMax(0.0f),
+          callback(nullptr)
     {
+        for (int i = 0; i < MaxInstances; i++)
+        {
+            if (instances[i] == nullptr)
+            {
+                id = i;
+                instances[i] = this;
+                break;
+            }
+        }
+        for (int i = 0; i <= MaxMotors; i++) motorList[i] = nullptr;
     }
 
     RotateControl::~RotateControl()
     {
         emergencyStop();
+        if (id >= 0) instances[id] = nullptr;
     }
+
+    // ── Single-motor convenience ──────────────────────────────────────────────
 
     void RotateControl::rotateAsync(Stepper& m)
     {
-        if (running)
+        motorList[0] = &m;
+        motorList[1] = nullptr;
+        doRotate(1);
+    }
+
+    // ── Core rotation start ───────────────────────────────────────────────────
+
+    void RotateControl::doRotate(int n)
+    {
+        if (id < 0) return;
+
+        // Allow re-configuration while running (e.g. change speed)
+        if (running) emergencyStop();
+
+        motorCount = n;
+
+        // Lead motor = one with highest |vMax| (Bresenham master)
+        std::sort(motorList, motorList + n, Stepper::cmpVmax);
+        leadMotor = motorList[0];
+
+        if (leadMotor->maxSpeed == 0) return;
+
+        // Set direction on all motors from maxSpeed sign
+        for (int i = 0; i < n; i++)
         {
-            motor = &m;
-            activeInstance = this;
-            stopping = false;
-            return;
+            int dir = (motorList[i]->maxSpeed >= 0) ? 1 : -1;
+            motorList[i]->setDirection(dir);
         }
 
-        motor = &m;
-        activeInstance = this;
-        running = true;
-        stopping = false;
-        targetSpeed = 0.0f;
+        // Bresenham parameters for slave motors
+        int32_t leadA = std::abs(leadMotor->maxSpeed);
+        for (int i = 1; i < n; i++)
+        {
+            motorList[i]->A = std::abs(motorList[i]->maxSpeed);
+            motorList[i]->B = 2 * motorList[i]->A - leadA;
+        }
+        leadMotor->A = leadA;
 
-        if (motor->currentSpeed >= 0)
-            motor->setDirection(1);
-        else
-            motor->setDirection(-1);
+        // Target speed = maxSpeed of lead motor (signed)
+        speedOriginMax    = (float)leadMotor->maxSpeed;
+        targetSpeed       = speedOriginMax;
+        accelOverrideFactor = 1.0f;
 
-        // Start acceleration timer (drives speed ramp)
-        accelTimer.begin(accelISR, accelUpdatePeriod * 1000);
+        leadMotor->currentSpeed = (float)leadMotor->vPullIn;
 
-        // Step timer starts only once accel brings speed above threshold
+        running         = true;
+        stopping        = false;
         stepTimerActive = false;
-    }
 
-    void RotateControl::stop()
-    {
-        stopping = true;
-        targetSpeed = 0.0f;
-    }
+        accelTimer.begin(accelISRs[id], (uint32_t)(accelUpdatePeriodMs * 1000.0f));
 
-    void RotateControl::emergencyStop()
-    {
-        if (running)
+        if (leadMotor->vPullIn > 0)
         {
-            stepTimer.end();
-            stepTimerActive = false;
-            accelTimer.end();
-            
-            if (motor)
-            {
-                motor->currentSpeed = 0.0f;
-            }
-            
-            running = false;
-            stopping = false;
-            activeInstance = nullptr;
+            float interval = 1000000.0f / (float)leadMotor->vPullIn;
+            stepTimer.begin(stepISRs[id], (uint32_t)interval);
+            stepTimerActive = true;
         }
     }
 
-    void RotateControl::setSpeed(float speed)
-    {
-        if (running)
-        {
-            targetSpeed = speed;
-            stopping = false;
-        }
-    }
-
-    float RotateControl::getCurrentSpeed() const
-    {
-        return motor ? motor->currentSpeed : 0.0f;
-    }
-
-    // ISR Implementations
-    void RotateControl::stepISR()
-    {
-        if (activeInstance && activeInstance->motor)
-        {
-            activeInstance->doStep();
-        }
-    }
-
-    void RotateControl::accelISR()
-    {
-        if (activeInstance && activeInstance->motor)
-        {
-            activeInstance->doAccel();
-        }
-    }
+    // ── ISR implementations ───────────────────────────────────────────────────
 
     void RotateControl::doStep()
     {
-        motor->step();
+        leadMotor->step();
+
+        for (int i = 1; i < motorCount && motorList[i] != nullptr; i++)
+        {
+            Stepper* slave = motorList[i];
+            if (slave->B >= 0)
+            {
+                slave->step();
+                slave->B -= leadMotor->A;
+            }
+            slave->B += slave->A;
+        }
     }
 
     void RotateControl::doAccel()
     {
-        if (!running || !motor) return;
-        
-        float currentSpeed = motor->currentSpeed;
-        float delta = 0.0f;
-        
-        // Calculate speed change based on acceleration
-        // Delta = accel * time_period
-        float accelRate = (stopping || targetSpeed == 0.0f) ? motor->deceleration : motor->acceleration;
-        delta = accelRate * (accelUpdatePeriod / 1000.0f);  // steps/s change
-        
-        // Determine target direction
-        int targetDir = (targetSpeed >= 0) ? 1 : -1;
-        int currentDir = (currentSpeed >= 0) ? 1 : -1;
-        float absTargetSpeed = abs(targetSpeed);
-        float absCurrentSpeed = abs(currentSpeed);
-        
-        // CASE 1: Need to change direction
-        if (targetDir != currentDir && absCurrentSpeed > 0.1f)
+        if (!running || !leadMotor) return;
+
+        float currentSpeed = leadMotor->currentSpeed;
+        float absCurrentSpeed = std::abs(currentSpeed);
+        float absTargetSpeed  = std::abs(targetSpeed);
+        int   targetDir  = (targetSpeed >= 0.0f) ? 1 : -1;
+        int   currentDir = (currentSpeed >= 0.0f) ? 1 : -1;
+
+        float effAccel = leadMotor->acceleration * accelOverrideFactor;
+        float effDecel = leadMotor->deceleration * accelOverrideFactor;
+        float dt       = accelUpdatePeriodMs / 1000.0f;
+        float vPO      = (float)leadMotor->vPullOut;
+
+        // ── Stopping ──────────────────────────────────────────────────────
+        if (stopping)
         {
-            // Decelerate to zero first
-            if (absCurrentSpeed > delta)
+            float delta = effDecel * dt;
+            float newSpeed = absCurrentSpeed - delta;
+            if (newSpeed <= vPO)
             {
-                currentSpeed += (currentSpeed > 0) ? -delta : delta;
+                emergencyStop();
+                if (callback) callback();
+                return;
             }
-            else
-            {
-                currentSpeed = 0.0f;
-            }
+            leadMotor->currentSpeed = currentDir * newSpeed;
         }
-        // CASE 2: At zero, about to accelerate in new direction
+        // ── Direction change: decelerate to zero first ─────────────────────
+        else if (targetDir != currentDir && absCurrentSpeed > 0.1f)
+        {
+            float delta = effDecel * dt;
+            float newSpeed = absCurrentSpeed - delta;
+            if (newSpeed < 0.0f) newSpeed = 0.0f;
+            leadMotor->currentSpeed = currentDir * newSpeed;
+        }
+        // ── At zero, begin moving in new direction ─────────────────────────
         else if (absCurrentSpeed < 0.1f && absTargetSpeed > 0.1f)
         {
-            // Change direction and start accelerating
-            motor->setDirection(targetDir);
-            currentSpeed = targetDir * min(delta, absTargetSpeed);
+            float delta = effAccel * dt;
+            float newSpeed = std::min(delta, absTargetSpeed);
+            if (newSpeed < vPO) newSpeed = vPO;
+            leadMotor->currentSpeed = targetDir * newSpeed;
+            leadMotor->setDirection(targetDir);
         }
-        // CASE 3: Same direction, adjust speed
-        else if (abs(absCurrentSpeed - absTargetSpeed) > 0.1f)
+        // ── Accelerate toward target speed ─────────────────────────────────
+        else if (absCurrentSpeed < absTargetSpeed)
         {
-            if (absCurrentSpeed < absTargetSpeed)
-            {
-                // Accelerate
-                float newSpeed = absCurrentSpeed + delta;
-                if (newSpeed > absTargetSpeed)
-                {
-                    newSpeed = absTargetSpeed;
-                }
-                currentSpeed = currentDir * newSpeed;
-            }
-            else
-            {
-                // Decelerate
-                float newSpeed = absCurrentSpeed - delta;
-                if (newSpeed < absTargetSpeed)
-                {
-                    newSpeed = absTargetSpeed;
-                }
-                currentSpeed = currentDir * newSpeed;
-            }
+            float delta = effAccel * dt;
+            float newSpeed = absCurrentSpeed + delta;
+            if (newSpeed > absTargetSpeed) newSpeed = absTargetSpeed;
+            leadMotor->currentSpeed = currentDir * newSpeed;
         }
-        // CASE 4: Stopping
-        else if (stopping && absCurrentSpeed > 0.1f)
+        // ── Decelerate toward target speed ─────────────────────────────────
+        else if (absCurrentSpeed > absTargetSpeed)
         {
-            if (absCurrentSpeed > delta)
-            {
-                currentSpeed += (currentSpeed > 0) ? -delta : delta;
-            }
-            else
-            {
-                currentSpeed = 0.0f;
-            }
+            float delta = effDecel * dt;
+            float newSpeed = absCurrentSpeed - delta;
+            if (newSpeed < absTargetSpeed) newSpeed = absTargetSpeed;
+            leadMotor->currentSpeed = currentDir * newSpeed;
         }
-        
-        // Update motor speed
-        motor->currentSpeed = currentSpeed;
-        
-        // Update step timer frequency
-        if (abs(currentSpeed) > 1.0f)
+
+        // ── Update direction pin if needed ────────────────────────────────
+        int newDir = (leadMotor->currentSpeed >= 0) ? 1 : -1;
+        if (newDir != leadMotor->direction)
+            leadMotor->setDirection(newDir);
+
+        // ── Update step timer ─────────────────────────────────────────────
+        float absSpeed = std::abs(leadMotor->currentSpeed);
+        if (absSpeed > 0.5f)
         {
-            float interval = 1000000.0f / abs(currentSpeed);
-            
+            uint32_t intervalUs = (uint32_t)(1000000.0f / absSpeed);
             if (!stepTimerActive)
             {
-                stepTimer.begin(stepISR, interval);
+                stepTimer.begin(stepISRs[id], intervalUs);
                 stepTimerActive = true;
             }
             else
             {
-                stepTimer.update(interval);
+                stepTimer.update(intervalUs);
             }
         }
         else
         {
-            // Speed is zero
             if (stepTimerActive)
             {
                 stepTimer.end();
                 stepTimerActive = false;
             }
-            
-            motor->currentSpeed = 0.0f;
-            
+            leadMotor->currentSpeed = 0.0f;
+
             if (stopping)
             {
                 emergencyStop();
+                if (callback) callback();
             }
         }
+    }
+
+    // ── Speed/acceleration overrides ──────────────────────────────────────────
+
+    void RotateControl::setSpeed(float speed)
+    {
+        if (!running) return;
+        noInterrupts();
+        targetSpeed = speed;
+        stopping    = false;
+        interrupts();
+    }
+
+    void RotateControl::overrideSpeed(float factor)
+    {
+        if (!running) return;
+        noInterrupts();
+        targetSpeed = speedOriginMax * factor;
+        stopping    = false;
+        interrupts();
+    }
+
+    void RotateControl::overrideAcceleration(float factor)
+    {
+        if (factor <= 0.0f) return;
+        noInterrupts();
+        accelOverrideFactor = factor;
+        interrupts();
+    }
+
+    // ── Stop ──────────────────────────────────────────────────────────────────
+
+    void RotateControl::stopAsync()
+    {
+        if (!running) return;
+        noInterrupts();
+        stopping    = true;
+        targetSpeed = 0.0f;
+        interrupts();
+    }
+
+    void RotateControl::stop()
+    {
+        stopAsync();
+        while (running) delay(1);
+    }
+
+    void RotateControl::emergencyStop()
+    {
+        if (!running) return;
+
+        if (stepTimerActive)
+        {
+            stepTimer.end();
+            stepTimerActive = false;
+        }
+        accelTimer.end();
+
+        if (leadMotor) leadMotor->currentSpeed = 0.0f;
+
+        running  = false;
+        stopping = false;
+    }
+
+    // ── Status ────────────────────────────────────────────────────────────────
+
+    float RotateControl::getCurrentSpeed() const
+    {
+        return leadMotor ? leadMotor->currentSpeed : 0.0f;
     }
 
 } // namespace TeensyStep4

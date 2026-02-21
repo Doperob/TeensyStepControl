@@ -1,212 +1,247 @@
 #include "StepControl.h"
+#include <algorithm>
 
 namespace TeensyStep4
 {
-    StepControl* StepControl::activeInstance = nullptr;
+    // ── Static member initialisation ─────────────────────────────────────────
 
-    StepControl::StepControl()
-        : motor(nullptr),
+    StepControl* StepControl::instances[MaxInstances] = { nullptr, nullptr, nullptr, nullptr };
+
+    // Four separate step/accel ISRs so multiple instances can coexist.
+    void StepControl::stepISR0()  { if (instances[0]) instances[0]->doStep();  }
+    void StepControl::stepISR1()  { if (instances[1]) instances[1]->doStep();  }
+    void StepControl::stepISR2()  { if (instances[2]) instances[2]->doStep();  }
+    void StepControl::stepISR3()  { if (instances[3]) instances[3]->doStep();  }
+    void StepControl::accelISR0() { if (instances[0]) instances[0]->doAccel(); }
+    void StepControl::accelISR1() { if (instances[1]) instances[1]->doAccel(); }
+    void StepControl::accelISR2() { if (instances[2]) instances[2]->doAccel(); }
+    void StepControl::accelISR3() { if (instances[3]) instances[3]->doAccel(); }
+
+    const StepControl::VoidFunc StepControl::stepISRs[MaxInstances]  = { stepISR0,  stepISR1,  stepISR2,  stepISR3  };
+    const StepControl::VoidFunc StepControl::accelISRs[MaxInstances] = { accelISR0, accelISR1, accelISR2, accelISR3 };
+
+    // ── Constructor / Destructor ──────────────────────────────────────────────
+
+    StepControl::StepControl(unsigned pulseWidth, unsigned accUpdatePeriod)
+        : id(-1),
+          leadMotor(nullptr),
+          motorCount(0),
           running(false),
           stepTimerActive(false),
-          targetPosition(0),
-          accelUpdatePeriod(5.0f)  // 5ms
+          stopping(false),
+          accelUpdatePeriodMs(accUpdatePeriod / 1000.0f),
+          pulseWidthUs(pulseWidth),
+          callback(nullptr),
+          singleTargetMode(SingleTarget::NONE),
+          singleTargetPos(0)
     {
+        // Register this instance
+        for (int i = 0; i < MaxInstances; i++)
+        {
+            if (instances[i] == nullptr)
+            {
+                id = i;
+                instances[i] = this;
+                break;
+            }
+        }
+        for (int i = 0; i <= MaxMotors; i++) motorList[i] = nullptr;
     }
 
     StepControl::~StepControl()
     {
         emergencyStop();
+        if (id >= 0) instances[id] = nullptr;
+    }
+
+    // ── Single-motor convenience ──────────────────────────────────────────────
+
+    void StepControl::setTargetAbs(int32_t position)
+    {
+        singleTargetPos  = position;
+        singleTargetMode = SingleTarget::ABS;
+    }
+
+    void StepControl::setTargetRel(int32_t steps)
+    {
+        singleTargetPos  = steps;
+        singleTargetMode = SingleTarget::REL;
+        stopping         = false;
     }
 
     void StepControl::moveAsync(Stepper& m)
     {
-        if (running)
-        {
-            motor = &m;
-            activeInstance = this;
-            return;
-        }
+        motorList[0] = &m;
+        motorList[1] = nullptr;
 
-        motor = &m;
-        activeInstance = this;
-        
-        // Target already set by setTargetAbs/Rel
-        running = true;
-        
-        // Determine initial direction
-        int32_t distance = targetPosition - motor->currentPosition;
-        if (distance > 0)
-        {
-            motor->setDirection(1);
-        }
-        else if (distance < 0)
-        {
-            motor->setDirection(-1);
-        }
-        else
-        {
-            // Already at target
-            return;
-        }
-        
-        // Start from zero speed
-        motor->currentSpeed = 0.0f;
-        
-        // Start timers
-        accelTimer.begin(accelISR, accelUpdatePeriod * 1000);
-        stepTimerActive = false;
+        if (singleTargetMode == SingleTarget::ABS)
+            m.setTargetAbs(singleTargetPos);
+        else if (singleTargetMode == SingleTarget::REL)
+            m.setTargetRel(singleTargetPos);
+        // SingleTarget::NONE → use whatever target is already set on the motor
+
+        singleTargetMode = SingleTarget::NONE;  // consume it
+
+        doMove(1, 1.0f);
     }
 
     void StepControl::move(Stepper& m)
     {
         moveAsync(m);
-        
-        // Wait until complete
-        while (running)
+        while (running) delay(1);
+    }
+
+    // ── Core movement logic ───────────────────────────────────────────────────
+
+    void StepControl::doMove(int n, float speedOverride)
+    {
+        if (id < 0) return;  // not registered — out of instances
+        if (running) emergencyStop();
+
+        singleTargetMode = SingleTarget::NONE;  // reset convenience state
+        motorCount = n;
+
+        // Sort motors: lead = most steps (Bresenham requirement)
+        std::sort(motorList, motorList + n, Stepper::cmpDelta);
+        leadMotor = motorList[0];
+
+        if (leadMotor->A == 0) return;  // nothing to do
+
+        // Set direction on all motors
+        for (int i = 0; i < n; i++)
         {
-            delay(1);
+            int dir = (motorList[i]->target >= motorList[i]->currentPosition) ? 1 : -1;
+            motorList[i]->setDirection(dir);
+        }
+
+        // Compute Bresenham B values for slave motors
+        for (int i = 1; i < n; i++)
+        {
+            motorList[i]->B = 2 * motorList[i]->A - leadMotor->A;
+        }
+
+        // Apply speed override: scale lead motor's maxSpeed
+        // (the override is relative, matching original TeensyStep behaviour)
+        float effectiveMaxSpeed = leadMotor->maxSpeed * speedOverride;
+        if (effectiveMaxSpeed < 1.0f) effectiveMaxSpeed = 1.0f;
+
+        // Store override for doAccel to use
+        leadMotor->currentSpeed = (float)leadMotor->vPullIn;  // start from pull-in speed
+
+        running         = true;
+        stopping        = false;
+        stepTimerActive = false;
+
+        // Start accel timer
+        accelTimer.begin(accelISRs[id], (uint32_t)(accelUpdatePeriodMs * 1000.0f));
+
+        // If pull-in speed > 0, start step timer immediately
+        if (leadMotor->vPullIn > 0)
+        {
+            float interval = 1000000.0f / (float)leadMotor->vPullIn;
+            stepTimer.begin(stepISRs[id], (uint32_t)interval);
+            stepTimerActive = true;
         }
     }
 
-    void StepControl::setTargetAbs(int32_t position)
-    {
-        targetPosition = position;
-    }
-
-    void StepControl::setTargetRel(int32_t steps)
-    {
-        if (motor)
-        {
-            targetPosition = motor->currentPosition + steps;
-        }
-    }
-
-    void StepControl::stop()
-    {
-        emergencyStop();
-    }
-
-    void StepControl::emergencyStop()
-    {
-        if (running)
-        {
-            if (stepTimerActive)
-            {
-                stepTimer.end();
-                stepTimerActive = false;
-            }
-            accelTimer.end();
-            
-            if (motor)
-            {
-                motor->currentSpeed = 0.0f;
-            }
-            
-            running = false;
-            activeInstance = nullptr;
-        }
-    }
-
-    int32_t StepControl::getCurrentSpeed() const
-    {
-        return motor ? (int32_t)motor->currentSpeed : 0;
-    }
-
-    // ISR callbacks
-    void StepControl::stepISR()
-    {
-        if (activeInstance && activeInstance->motor)
-        {
-            activeInstance->doStep();
-        }
-    }
-
-    void StepControl::accelISR()
-    {
-        if (activeInstance && activeInstance->motor)
-        {
-            activeInstance->doAccel();
-        }
-    }
+    // ── ISR implementations ───────────────────────────────────────────────────
 
     void StepControl::doStep()
     {
-        motor->step();
+        // Step lead motor
+        leadMotor->step();
+
+        // Step slave motors via Bresenham
+        for (int i = 1; i < motorCount && motorList[i] != nullptr; i++)
+        {
+            Stepper* slave = motorList[i];
+            if (slave->B >= 0)
+            {
+                slave->step();
+                slave->B -= leadMotor->A;
+            }
+            slave->B += slave->A;
+        }
     }
 
     void StepControl::doAccel()
     {
-        if (!running || !motor) return;
-        
-        int32_t distance = targetPosition - motor->currentPosition;
-        float absSpeed = abs(motor->currentSpeed);
-        
-        // Check if reached target
+        if (!running || !leadMotor) return;
+
+        int32_t distance = leadMotor->target - leadMotor->currentPosition;
+        float   absSpeed = std::abs(leadMotor->currentSpeed);
+
+        // ── Check arrival ─────────────────────────────────────────────────
         if (distance == 0)
         {
             emergencyStop();
+            if (callback) callback();
             return;
         }
-        
-        // Calculate deceleration distance
-        // d = v^2 / (2*a)
-        float decelDistance = (absSpeed * absSpeed) / (2.0f * motor->deceleration);
-        
-        int direction = (distance > 0) ? 1 : -1;
-        int32_t absDistance = abs(distance);
-        
-        // Determine if we should accelerate or decelerate
-        bool shouldDecel = (absDistance <= decelDistance + 10);  // +10 steps safety margin
-        
+
+        // ── Determine effective max speed & pull-out speed ────────────────
+        float vMax    = (float)leadMotor->maxSpeed;
+        float vPullOut = (float)leadMotor->vPullOut;
+        int   dir     = (distance > 0) ? 1 : -1;
+        int32_t absDistance = std::abs(distance);
+
+        // ── Deceleration distance to reach vPullOut ────────────────────────
+        // d = (v² - vPullOut²) / (2·a)
+        float vPO_sq   = vPullOut * vPullOut;
+        float decelDist = (absSpeed * absSpeed - vPO_sq) / (2.0f * leadMotor->deceleration);
+        if (decelDist < 0.0f) decelDist = 0.0f;
+
+        float dt = accelUpdatePeriodMs / 1000.0f;  // time step in seconds
         float delta;
-        if (shouldDecel)
+
+        // ── stopAsync flag overrides normal position-based logic ──────────
+        if (stopping)
         {
-            // Decelerate
-            delta = motor->deceleration * (accelUpdatePeriod / 1000.0f);
-            
+            delta = leadMotor->deceleration * dt;
             float newSpeed = absSpeed - delta;
-            if (newSpeed < 1.0f)
+            if (newSpeed <= vPullOut)
             {
-                newSpeed = 1.0f;  // Minimum speed to ensure we reach target
+                emergencyStop();
+                if (callback) callback();
+                return;
             }
-            
-            motor->currentSpeed = direction * newSpeed;
+            leadMotor->currentSpeed = dir * newSpeed;
+        }
+        else if ((float)absDistance <= decelDist + 1.0f)
+        {
+            // ── Deceleration phase ────────────────────────────────────────
+            delta = leadMotor->deceleration * dt;
+            float newSpeed = absSpeed - delta;
+            if (newSpeed < vPullOut + 1.0f) newSpeed = vPullOut + 1.0f;
+            leadMotor->currentSpeed = dir * newSpeed;
         }
         else
         {
-            // Accelerate
-            delta = motor->acceleration * (accelUpdatePeriod / 1000.0f);
-            
+            // ── Acceleration phase ────────────────────────────────────────
+            delta = leadMotor->acceleration * dt;
             float newSpeed = absSpeed + delta;
-            if (newSpeed > motor->maxSpeed)
-            {
-                newSpeed = motor->maxSpeed;
-            }
-            
-            motor->currentSpeed = direction * newSpeed;
+            if (newSpeed > vMax) newSpeed = vMax;
+            leadMotor->currentSpeed = dir * newSpeed;
         }
-        
-        // Update direction if needed
-        int currentDir = (motor->currentSpeed >= 0) ? 1 : -1;
-        if (currentDir != motor->direction)
+
+        // ── Update direction if changed ───────────────────────────────────
+        int curDir = (leadMotor->currentSpeed >= 0) ? 1 : -1;
+        if (curDir != leadMotor->direction)
+            leadMotor->setDirection(curDir);
+
+        // ── Update step timer ─────────────────────────────────────────────
+        absSpeed = std::abs(leadMotor->currentSpeed);
+        if (absSpeed > 0.5f)
         {
-            motor->setDirection(currentDir);
-        }
-        
-        // Update step timer
-        absSpeed = abs(motor->currentSpeed);
-        if (absSpeed > 1.0f)
-        {
-            float interval = 1000000.0f / absSpeed;
-            
+            uint32_t intervalUs = (uint32_t)(1000000.0f / absSpeed);
             if (!stepTimerActive)
             {
-                stepTimer.begin(stepISR, interval);
+                stepTimer.begin(stepISRs[id], intervalUs);
                 stepTimerActive = true;
             }
             else
             {
-                stepTimer.update(interval);
+                stepTimer.update(intervalUs);
             }
         }
         else
@@ -217,6 +252,49 @@ namespace TeensyStep4
                 stepTimerActive = false;
             }
         }
+    }
+
+    // ── Stop methods ──────────────────────────────────────────────────────────
+
+    void StepControl::stopAsync()
+    {
+        if (!running || !leadMotor) return;
+        stopping = true;
+    }
+
+    void StepControl::stop()
+    {
+        stopAsync();
+        while (running) delay(1);
+    }
+
+    void StepControl::emergencyStop()
+    {
+        if (!running) return;
+
+        if (stepTimerActive)
+        {
+            stepTimer.end();
+            stepTimerActive = false;
+        }
+        accelTimer.end();
+
+        if (leadMotor) leadMotor->currentSpeed = 0.0f;
+
+        running  = false;
+        stopping = false;
+    }
+
+    // ── Status ────────────────────────────────────────────────────────────────
+
+    int32_t StepControl::getCurrentSpeed() const
+    {
+        return leadMotor ? (int32_t)leadMotor->currentSpeed : 0;
+    }
+
+    int32_t StepControl::getTargetPosition() const
+    {
+        return leadMotor ? leadMotor->target : 0;
     }
 
 } // namespace TeensyStep4

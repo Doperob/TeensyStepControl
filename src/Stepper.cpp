@@ -11,8 +11,13 @@ namespace TeensyStep4
           currentSpeed(0.0f),
           direction(1),
           maxSpeed(800),
+          vPullIn(0),
+          vPullOut(0),
           acceleration(2500),
-          deceleration(2500)
+          deceleration(2500),
+          target(0),
+          A(0),
+          B(0)
     {
         pinMode(stepPin, OUTPUT);
         pinMode(dirPin, OUTPUT);
@@ -22,7 +27,10 @@ namespace TeensyStep4
 
     Stepper& Stepper::setMaxSpeed(int32_t speed)
     {
-        maxSpeed = constrain(abs(speed), 1, MAX_VELOCITY);
+        maxSpeed = constrain(std::abs(speed), 1, MAX_VELOCITY);
+        // Also set initial direction if speed is signed
+        if (speed < 0) setDirection(-1);
+        else           setDirection(1);
         return *this;
     }
 
@@ -40,6 +48,19 @@ namespace TeensyStep4
         return *this;
     }
 
+    Stepper& Stepper::setPullInSpeed(int32_t speed)
+    {
+        vPullIn = vPullOut = constrain(std::abs(speed), 0, MAX_VELOCITY);
+        return *this;
+    }
+
+    Stepper& Stepper::setPullInOutSpeed(int32_t pullInSpeed, int32_t pullOutSpeed)
+    {
+        vPullIn  = constrain(std::abs(pullInSpeed),  0, MAX_VELOCITY);
+        vPullOut = constrain(std::abs(pullOutSpeed), 0, MAX_VELOCITY);
+        return *this;
+    }
+
     Stepper& Stepper::setStepPinPolarity(int pol)
     {
         polarity = (pol == HIGH) ? HIGH : LOW;
@@ -52,6 +73,18 @@ namespace TeensyStep4
         reverse = inv;
         setDirection(direction);
         return *this;
+    }
+
+    void Stepper::setTargetAbs(int32_t pos)
+    {
+        target = pos;
+        A = std::abs(pos - currentPosition);
+    }
+
+    void Stepper::setTargetRel(int32_t delta)
+    {
+        target = currentPosition + delta;
+        A = std::abs(delta);
     }
 
 } // namespace TeensyStep4

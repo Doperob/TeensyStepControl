@@ -1,46 +1,51 @@
-#######################################
-# Syntax Coloring Map For TeensyStep4
-#######################################
-
-#######################################
+######################################
 # Datatypes (KEYWORD1)
-#######################################
+######################################
 
-TeensyStep4	KEYWORD1
 Stepper	KEYWORD1
-RotateControl	KEYWORD1
 StepControl	KEYWORD1
+RotateControl	KEYWORD1
 
-#######################################
+######################################
 # Methods and Functions (KEYWORD2)
-#######################################
+######################################
 
-# Stepper methods
+# Stepper configuration
 setMaxSpeed	KEYWORD2
 setAcceleration	KEYWORD2
 setDeceleration	KEYWORD2
+setPullInSpeed	KEYWORD2
+setPullInOutSpeed	KEYWORD2
 setStepPinPolarity	KEYWORD2
 setInverseRotation	KEYWORD2
-getPosition	KEYWORD2
 setPosition	KEYWORD2
+getPosition	KEYWORD2
 getSpeed	KEYWORD2
+setTargetAbs	KEYWORD2
+setTargetRel	KEYWORD2
 
-# RotateControl methods
-rotateAsync	KEYWORD2
-stop	KEYWORD2
-emergencyStop	KEYWORD2
-setSpeed	KEYWORD2
-overrideSpeed	KEYWORD2
-isRunning	KEYWORD2
-getCurrentSpeed	KEYWORD2
-
-# StepControl methods
+# StepControl
 move	KEYWORD2
 moveAsync	KEYWORD2
+stop	KEYWORD2
+stopAsync	KEYWORD2
+emergencyStop	KEYWORD2
+isRunning	KEYWORD2
+isOk	KEYWORD2
+setCallback	KEYWORD2
+getCurrentSpeed	KEYWORD2
+getTargetPosition	KEYWORD2
 
-#######################################
+# RotateControl
+rotateAsync	KEYWORD2
+setSpeed	KEYWORD2
+overrideSpeed	KEYWORD2
+overrideAcceleration	KEYWORD2
+
+######################################
 # Constants (LITERAL1)
-#######################################
+######################################
 
 MAX_VELOCITY	LITERAL1
 MAX_ACCELERATION	LITERAL1
+MaxMotors	LITERAL1
