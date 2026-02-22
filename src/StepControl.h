@@ -95,6 +95,9 @@ namespace TeensyStep4
         bool    isRunning()         const { return running; }
         bool    isOk()              const { return id >= 0; }
         int32_t getCurrentSpeed()   const;
+
+        // Returns the pending target set via setTargetAbs/Rel even before a move
+        // starts. Once running, reflects the lead motor's live target.
         int32_t getTargetPosition() const;
 
     protected:
@@ -138,6 +141,15 @@ namespace TeensyStep4
         // Single-motor target state (controller-level convenience)
         enum class SingleTarget { NONE, ABS, REL } singleTargetMode;
         int32_t singleTargetPos;
+
+        // FIX 1: pending target stored at setTargetAbs/Rel so getTargetPosition()
+        // works correctly before moveAsync() is called.
+        int32_t pendingTarget;
+
+        // FIX 2: speed cap computed from (leadMotor->maxSpeed * speedOverride).
+        // Stored in doMove() and read every tick in doAccel() so the override
+        // actually caps cruise speed throughout the whole move.
+        float effectiveMaxSpeed;
     };
 
     // Template implementations

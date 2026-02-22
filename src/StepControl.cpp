@@ -7,7 +7,6 @@ namespace TeensyStep4
 
     StepControl* StepControl::instances[MaxInstances] = { nullptr, nullptr, nullptr, nullptr };
 
-    // Four separate step/accel ISRs so multiple instances can coexist.
     void StepControl::stepISR0()  { if (instances[0]) instances[0]->doStep();  }
     void StepControl::stepISR1()  { if (instances[1]) instances[1]->doStep();  }
     void StepControl::stepISR2()  { if (instances[2]) instances[2]->doStep();  }
@@ -33,9 +32,10 @@ namespace TeensyStep4
           pulseWidthUs(pulseWidth),
           callback(nullptr),
           singleTargetMode(SingleTarget::NONE),
-          singleTargetPos(0)
+          singleTargetPos(0),
+          pendingTarget(0),        // FIX 1: initialise
+          effectiveMaxSpeed(0.0f)  // FIX 2: initialise
     {
-        // Register this instance
         for (int i = 0; i < MaxInstances; i++)
         {
             if (instances[i] == nullptr)
@@ -60,6 +60,7 @@ namespace TeensyStep4
     {
         singleTargetPos  = position;
         singleTargetMode = SingleTarget::ABS;
+        pendingTarget    = position;   // FIX 1: store so getTargetPosition() works immediately
     }
 
     void StepControl::setTargetRel(int32_t steps)
@@ -67,6 +68,8 @@ namespace TeensyStep4
         singleTargetPos  = steps;
         singleTargetMode = SingleTarget::REL;
         stopping         = false;
+        // For REL we can't know the absolute target yet (we don't have the motor
+        // position here), so leave pendingTarget unchanged until doMove resolves it.
     }
 
     void StepControl::moveAsync(Stepper& m)
@@ -77,10 +80,15 @@ namespace TeensyStep4
         if (singleTargetMode == SingleTarget::ABS)
             m.setTargetAbs(singleTargetPos);
         else if (singleTargetMode == SingleTarget::REL)
+        {
             m.setTargetRel(singleTargetPos);
-        // SingleTarget::NONE → use whatever target is already set on the motor
+            pendingTarget = m.target;  // FIX 1: now we know the absolute target
+        }
+        // SingleTarget::NONE → target already set on motor; sync pendingTarget
+        if (singleTargetMode == SingleTarget::NONE)
+            pendingTarget = m.target;
 
-        singleTargetMode = SingleTarget::NONE;  // consume it
+        singleTargetMode = SingleTarget::NONE;  // consume
 
         doMove(1, 1.0f);
     }
@@ -95,17 +103,16 @@ namespace TeensyStep4
 
     void StepControl::doMove(int n, float speedOverride)
     {
-        if (id < 0) return;  // not registered — out of instances
+        if (id < 0) return;
         if (running) emergencyStop();
 
-        singleTargetMode = SingleTarget::NONE;  // reset convenience state
+        singleTargetMode = SingleTarget::NONE;
         motorCount = n;
 
-        // Sort motors: lead = most steps (Bresenham requirement)
         std::sort(motorList, motorList + n, Stepper::cmpDelta);
         leadMotor = motorList[0];
 
-        if (leadMotor->A == 0) return;  // nothing to do
+        if (leadMotor->A == 0) return;
 
         // Set direction on all motors
         for (int i = 0; i < n; i++)
@@ -114,28 +121,25 @@ namespace TeensyStep4
             motorList[i]->setDirection(dir);
         }
 
-        // Compute Bresenham B values for slave motors
+        // Bresenham B values for slave motors
         for (int i = 1; i < n; i++)
-        {
             motorList[i]->B = 2 * motorList[i]->A - leadMotor->A;
-        }
 
-        // Apply speed override: scale lead motor's maxSpeed
-        // (the override is relative, matching original TeensyStep behaviour)
-        float effectiveMaxSpeed = leadMotor->maxSpeed * speedOverride;
+        // FIX 1: sync pendingTarget from lead motor now that it's resolved
+        pendingTarget = leadMotor->target;
+
+        // FIX 2: compute and STORE the effective max speed so doAccel() can use it
+        effectiveMaxSpeed = leadMotor->maxSpeed * speedOverride;
         if (effectiveMaxSpeed < 1.0f) effectiveMaxSpeed = 1.0f;
 
-        // Store override for doAccel to use
-        leadMotor->currentSpeed = (float)leadMotor->vPullIn;  // start from pull-in speed
+        leadMotor->currentSpeed = (float)leadMotor->vPullIn;
 
         running         = true;
         stopping        = false;
         stepTimerActive = false;
 
-        // Start accel timer
         accelTimer.begin(accelISRs[id], (uint32_t)(accelUpdatePeriodMs * 1000.0f));
 
-        // If pull-in speed > 0, start step timer immediately
         if (leadMotor->vPullIn > 0)
         {
             float interval = 1000000.0f / (float)leadMotor->vPullIn;
@@ -148,10 +152,8 @@ namespace TeensyStep4
 
     void StepControl::doStep()
     {
-        // Step lead motor
         leadMotor->step();
 
-        // Step slave motors via Bresenham
         for (int i = 1; i < motorCount && motorList[i] != nullptr; i++)
         {
             Stepper* slave = motorList[i];
@@ -168,8 +170,8 @@ namespace TeensyStep4
     {
         if (!running || !leadMotor) return;
 
-        int32_t distance = leadMotor->target - leadMotor->currentPosition;
-        float   absSpeed = std::abs(leadMotor->currentSpeed);
+        int32_t distance    = leadMotor->target - leadMotor->currentPosition;
+        float   absSpeed    = std::abs(leadMotor->currentSpeed);
 
         // ── Check arrival ─────────────────────────────────────────────────
         if (distance == 0)
@@ -179,22 +181,21 @@ namespace TeensyStep4
             return;
         }
 
-        // ── Determine effective max speed & pull-out speed ────────────────
-        float vMax    = (float)leadMotor->maxSpeed;
+        // FIX 2: use effectiveMaxSpeed (already capped by override) instead of
+        //        reading leadMotor->maxSpeed directly each tick.
+        float vMax     = effectiveMaxSpeed;
         float vPullOut = (float)leadMotor->vPullOut;
-        int   dir     = (distance > 0) ? 1 : -1;
+        int   dir      = (distance > 0) ? 1 : -1;
         int32_t absDistance = std::abs(distance);
 
-        // ── Deceleration distance to reach vPullOut ────────────────────────
-        // d = (v² - vPullOut²) / (2·a)
+        // Deceleration distance to reach vPullOut:  d = (v² - vPO²) / (2·a)
         float vPO_sq   = vPullOut * vPullOut;
         float decelDist = (absSpeed * absSpeed - vPO_sq) / (2.0f * leadMotor->deceleration);
         if (decelDist < 0.0f) decelDist = 0.0f;
 
-        float dt = accelUpdatePeriodMs / 1000.0f;  // time step in seconds
+        float dt    = accelUpdatePeriodMs / 1000.0f;
         float delta;
 
-        // ── stopAsync flag overrides normal position-based logic ──────────
         if (stopping)
         {
             delta = leadMotor->deceleration * dt;
@@ -209,7 +210,7 @@ namespace TeensyStep4
         }
         else if ((float)absDistance <= decelDist + 1.0f)
         {
-            // ── Deceleration phase ────────────────────────────────────────
+            // Deceleration phase
             delta = leadMotor->deceleration * dt;
             float newSpeed = absSpeed - delta;
             if (newSpeed < vPullOut + 1.0f) newSpeed = vPullOut + 1.0f;
@@ -217,19 +218,19 @@ namespace TeensyStep4
         }
         else
         {
-            // ── Acceleration phase ────────────────────────────────────────
+            // Acceleration phase — clamp to effectiveMaxSpeed, not full maxSpeed
             delta = leadMotor->acceleration * dt;
             float newSpeed = absSpeed + delta;
             if (newSpeed > vMax) newSpeed = vMax;
             leadMotor->currentSpeed = dir * newSpeed;
         }
 
-        // ── Update direction if changed ───────────────────────────────────
+        // Update direction pin if needed
         int curDir = (leadMotor->currentSpeed >= 0) ? 1 : -1;
         if (curDir != leadMotor->direction)
             leadMotor->setDirection(curDir);
 
-        // ── Update step timer ─────────────────────────────────────────────
+        // Update step timer
         absSpeed = std::abs(leadMotor->currentSpeed);
         if (absSpeed > 0.5f)
         {
@@ -292,9 +293,11 @@ namespace TeensyStep4
         return leadMotor ? (int32_t)leadMotor->currentSpeed : 0;
     }
 
+    // FIX 1: return pendingTarget before a move starts; lead motor target once running.
     int32_t StepControl::getTargetPosition() const
     {
-        return leadMotor ? leadMotor->target : 0;
+        if (running && leadMotor) return leadMotor->target;
+        return pendingTarget;
     }
 
 } // namespace TeensyStep4
