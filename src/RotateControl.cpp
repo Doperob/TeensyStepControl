@@ -3,7 +3,7 @@
 
 namespace TeensyStep4
 {
-    // ── Static member initialisation ─────────────────────────────────────────
+    // Static member initialisation
 
     RotateControl* RotateControl::instances[MaxInstances] = { nullptr, nullptr, nullptr, nullptr };
 
@@ -19,7 +19,7 @@ namespace TeensyStep4
     const RotateControl::VoidFunc RotateControl::stepISRs [MaxInstances] = { stepISR0, stepISR1, stepISR2, stepISR3 };
     const RotateControl::VoidFunc RotateControl::accelISRs[MaxInstances] = { accelISR0, accelISR1, accelISR2, accelISR3 };
 
-    // ── Constructor / Destructor ──────────────────────────────────────────────
+    // Constructor / Destructor
 
     RotateControl::RotateControl(unsigned pulseWidth, unsigned accUpdatePeriod)
         : id(-1),
@@ -53,7 +53,7 @@ namespace TeensyStep4
         if (id >= 0) instances[id] = nullptr;
     }
 
-    // ── Single-motor convenience ──────────────────────────────────────────────
+    // Single-motor convenience
 
     void RotateControl::rotateAsync(Stepper& m)
     {
@@ -62,7 +62,7 @@ namespace TeensyStep4
         doRotate(1);
     }
 
-    // ── Core rotation start ───────────────────────────────────────────────────
+    // Core rotation start
 
     void RotateControl::doRotate(int n)
     {
@@ -116,7 +116,7 @@ namespace TeensyStep4
         }
     }
 
-    // ── ISR implementations ───────────────────────────────────────────────────
+    // ISR implementations
 
     void RotateControl::doStep()
     {
@@ -149,7 +149,7 @@ namespace TeensyStep4
         float dt       = accelUpdatePeriodMs / 1000.0f;
         float vPO      = (float)leadMotor->vPullOut;
 
-        // ── Stopping ──────────────────────────────────────────────────────
+        // Stopping
         if (stopping)
         {
             float delta = effDecel * dt;
@@ -162,7 +162,7 @@ namespace TeensyStep4
             }
             leadMotor->currentSpeed = currentDir * newSpeed;
         }
-        // ── Direction change: decelerate to zero first ─────────────────────
+        // Direction change: decelerate to zero first
         else if (targetDir != currentDir && absCurrentSpeed > 0.1f)
         {
             float delta = effDecel * dt;
@@ -170,7 +170,7 @@ namespace TeensyStep4
             if (newSpeed < 0.0f) newSpeed = 0.0f;
             leadMotor->currentSpeed = currentDir * newSpeed;
         }
-        // ── At zero, begin moving in new direction ─────────────────────────
+        // At zero, begin moving in new direction
         else if (absCurrentSpeed < 0.1f && absTargetSpeed > 0.1f)
         {
             float delta = effAccel * dt;
@@ -179,7 +179,7 @@ namespace TeensyStep4
             leadMotor->currentSpeed = targetDir * newSpeed;
             leadMotor->setDirection(targetDir);
         }
-        // ── Accelerate toward target speed ─────────────────────────────────
+        // Accelerate toward target speed
         else if (absCurrentSpeed < absTargetSpeed)
         {
             float delta = effAccel * dt;
@@ -187,7 +187,7 @@ namespace TeensyStep4
             if (newSpeed > absTargetSpeed) newSpeed = absTargetSpeed;
             leadMotor->currentSpeed = currentDir * newSpeed;
         }
-        // ── Decelerate toward target speed ─────────────────────────────────
+        // Decelerate toward target speed
         else if (absCurrentSpeed > absTargetSpeed)
         {
             float delta = effDecel * dt;
@@ -196,12 +196,12 @@ namespace TeensyStep4
             leadMotor->currentSpeed = currentDir * newSpeed;
         }
 
-        // ── Update direction pin if needed ────────────────────────────────
+        // Update direction pin if needed
         int newDir = (leadMotor->currentSpeed >= 0) ? 1 : -1;
         if (newDir != leadMotor->direction)
             leadMotor->setDirection(newDir);
 
-        // ── Update step timer ─────────────────────────────────────────────
+        // Update step timer
         float absSpeed = std::abs(leadMotor->currentSpeed);
         if (absSpeed > 0.5f)
         {
@@ -233,7 +233,7 @@ namespace TeensyStep4
         }
     }
 
-    // ── Speed/acceleration overrides ──────────────────────────────────────────
+    // Speed/acceleration overrides
 
     void RotateControl::setSpeed(float speed)
     {
@@ -261,7 +261,7 @@ namespace TeensyStep4
         interrupts();
     }
 
-    // ── Stop ──────────────────────────────────────────────────────────────────
+    // Stop
 
     void RotateControl::stopAsync()
     {
@@ -295,7 +295,7 @@ namespace TeensyStep4
         stopping = false;
     }
 
-    // ── Status ────────────────────────────────────────────────────────────────
+    // Status
 
     float RotateControl::getCurrentSpeed() const
     {

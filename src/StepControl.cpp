@@ -3,7 +3,7 @@
 
 namespace TeensyStep4
 {
-    // ── Static member initialisation ─────────────────────────────────────────
+    // Static member initialisation
 
     StepControl* StepControl::instances[MaxInstances] = { nullptr, nullptr, nullptr, nullptr };
 
@@ -19,7 +19,7 @@ namespace TeensyStep4
     const StepControl::VoidFunc StepControl::stepISRs[MaxInstances]  = { stepISR0,  stepISR1,  stepISR2,  stepISR3  };
     const StepControl::VoidFunc StepControl::accelISRs[MaxInstances] = { accelISR0, accelISR1, accelISR2, accelISR3 };
 
-    // ── Constructor / Destructor ──────────────────────────────────────────────
+    // Constructor / Destructor
 
     StepControl::StepControl(unsigned pulseWidth, unsigned accUpdatePeriod)
         : id(-1),
@@ -33,8 +33,8 @@ namespace TeensyStep4
           callback(nullptr),
           singleTargetMode(SingleTarget::NONE),
           singleTargetPos(0),
-          pendingTarget(0),        // FIX 1: initialise
-          effectiveMaxSpeed(0.0f)  // FIX 2: initialise
+          pendingTarget(0),
+          effectiveMaxSpeed(0.0f)
     {
         for (int i = 0; i < MaxInstances; i++)
         {
@@ -54,13 +54,13 @@ namespace TeensyStep4
         if (id >= 0) instances[id] = nullptr;
     }
 
-    // ── Single-motor convenience ──────────────────────────────────────────────
+    // Single-motor convenience
 
     void StepControl::setTargetAbs(int32_t position)
     {
         singleTargetPos  = position;
         singleTargetMode = SingleTarget::ABS;
-        pendingTarget    = position;   // FIX 1: store so getTargetPosition() works immediately
+        pendingTarget    = position;
     }
 
     void StepControl::setTargetRel(int32_t steps)
@@ -68,8 +68,6 @@ namespace TeensyStep4
         singleTargetPos  = steps;
         singleTargetMode = SingleTarget::REL;
         stopping         = false;
-        // For REL we can't know the absolute target yet (we don't have the motor
-        // position here), so leave pendingTarget unchanged until doMove resolves it.
     }
 
     void StepControl::moveAsync(Stepper& m)
@@ -82,13 +80,12 @@ namespace TeensyStep4
         else if (singleTargetMode == SingleTarget::REL)
         {
             m.setTargetRel(singleTargetPos);
-            pendingTarget = m.target;  // FIX 1: now we know the absolute target
+            pendingTarget = m.target;
         }
-        // SingleTarget::NONE → target already set on motor; sync pendingTarget
         if (singleTargetMode == SingleTarget::NONE)
             pendingTarget = m.target;
 
-        singleTargetMode = SingleTarget::NONE;  // consume
+        singleTargetMode = SingleTarget::NONE;
 
         doMove(1, 1.0f);
     }
@@ -99,7 +96,7 @@ namespace TeensyStep4
         while (running) delay(1);
     }
 
-    // ── Core movement logic ───────────────────────────────────────────────────
+    // Core movement logic
 
     void StepControl::doMove(int n, float speedOverride)
     {
@@ -125,10 +122,8 @@ namespace TeensyStep4
         for (int i = 1; i < n; i++)
             motorList[i]->B = 2 * motorList[i]->A - leadMotor->A;
 
-        // FIX 1: sync pendingTarget from lead motor now that it's resolved
         pendingTarget = leadMotor->target;
 
-        // FIX 2: compute and STORE the effective max speed so doAccel() can use it
         effectiveMaxSpeed = leadMotor->maxSpeed * speedOverride;
         if (effectiveMaxSpeed < 1.0f) effectiveMaxSpeed = 1.0f;
 
@@ -148,7 +143,7 @@ namespace TeensyStep4
         }
     }
 
-    // ── ISR implementations ───────────────────────────────────────────────────
+    // ISR implementations
 
     void StepControl::doStep()
     {
@@ -173,7 +168,8 @@ namespace TeensyStep4
         int32_t distance    = leadMotor->target - leadMotor->currentPosition;
         float   absSpeed    = std::abs(leadMotor->currentSpeed);
 
-        // ── Check arrival ─────────────────────────────────────────────────
+        // Check arrival
+        
         if (distance == 0)
         {
             emergencyStop();
@@ -181,8 +177,7 @@ namespace TeensyStep4
             return;
         }
 
-        // FIX 2: use effectiveMaxSpeed (already capped by override) instead of
-        //        reading leadMotor->maxSpeed directly each tick.
+        
         float vMax     = effectiveMaxSpeed;
         float vPullOut = (float)leadMotor->vPullOut;
         int   dir      = (distance > 0) ? 1 : -1;
@@ -255,7 +250,7 @@ namespace TeensyStep4
         }
     }
 
-    // ── Stop methods ──────────────────────────────────────────────────────────
+    // Stop methods
 
     void StepControl::stopAsync()
     {
@@ -286,14 +281,13 @@ namespace TeensyStep4
         stopping = false;
     }
 
-    // ── Status ────────────────────────────────────────────────────────────────
+    // Status
 
     int32_t StepControl::getCurrentSpeed() const
     {
         return leadMotor ? (int32_t)leadMotor->currentSpeed : 0;
     }
 
-    // FIX 1: return pendingTarget before a move starts; lead motor target once running.
     int32_t StepControl::getTargetPosition() const
     {
         if (running && leadMotor) return leadMotor->target;
