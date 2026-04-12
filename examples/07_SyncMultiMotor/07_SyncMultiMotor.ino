@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 07: Synchronized Multi-Motor
+ * IntervalStep - Example 07: Synchronized Multi-Motor
  *
  * Demonstrates the Bresenham-synchronized multi-motor move:
  * all motors start and ARRIVE at the same time regardless of
@@ -12,9 +12,9 @@
  *   Motor Z: STEP -> Pin 6,  DIR -> Pin 7
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 Stepper motorX(2, 3);
 Stepper motorY(4, 5);
@@ -26,7 +26,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Synchronized Multi-Motor");
+    Serial.println("IntervalStep - Synchronized Multi-Motor");
 
     motorX.setMaxSpeed(20000).setAcceleration(40000).setDeceleration(40000);
     motorY.setMaxSpeed(20000).setAcceleration(40000).setDeceleration(40000);

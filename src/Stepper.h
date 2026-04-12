@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <algorithm>
 
-namespace TeensyStep4
+namespace IntervalStep
 {
     // Shared constants — included by Stepper, StepControl, and RotateControl
     constexpr int MaxMotors    = 10;  // max motors per controller
@@ -101,4 +101,4 @@ namespace TeensyStep4
         digitalWriteFast(dirPin, (direction == 1) ? !reverse : reverse);
     }
 
-} // namespace TeensyStep4
+} // namespace IntervalStep

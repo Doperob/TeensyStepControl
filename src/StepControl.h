@@ -4,7 +4,7 @@
 #include <Arduino.h>
 #include <IntervalTimer.h>
 
-namespace TeensyStep4
+namespace IntervalStep
 {
     /**
      * @brief Position-based movement controller.
@@ -188,4 +188,4 @@ namespace TeensyStep4
         while (running) delay(1);
     }
 
-} // namespace TeensyStep4
+} // namespace IntervalStep

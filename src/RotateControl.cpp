@@ -1,7 +1,7 @@
 #include "RotateControl.h"
 #include <algorithm>
 
-namespace TeensyStep4
+namespace IntervalStep
 {
     // Static member initialisation
 
@@ -302,4 +302,4 @@ namespace TeensyStep4
         return leadMotor ? leadMotor->currentSpeed : 0.0f;
     }
 
-} // namespace TeensyStep4
+} // namespace IntervalStep

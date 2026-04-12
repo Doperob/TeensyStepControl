@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 06: Homing Routine
+ * IntervalStep - Example 06: Homing Routine
  * 
  * Demonstrates a typical homing sequence for a machine axis:
  *   1. Rotate slowly toward the home switch
@@ -19,9 +19,9 @@
  * your hardware.
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 const int HOME_SWITCH_PIN = 10;
 const float HOMING_SPEED_FAST  = 3000;  // steps/s — coarse approach
@@ -92,7 +92,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Homing Example");
+    Serial.println("IntervalStep - Homing Example");
 
     pinMode(HOME_SWITCH_PIN, INPUT_PULLUP);
 

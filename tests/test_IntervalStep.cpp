@@ -1,12 +1,12 @@
 /**
- * test_TeensyStep4.cpp  ─  Comprehensive unit tests for TeensyStep4
+ * test_IntervalStep.cpp  ─  Comprehensive unit tests for IntervalStep
  *
  * Covers: Stepper, StepControl, RotateControl
  *
  * Build (from this directory):
  *   g++ -std=c++17 -I. -I../src \
  *       ../src/Stepper.cpp ../src/StepControl.cpp ../src/RotateControl.cpp \
- *       test_TeensyStep4.cpp -o run_tests && ./run_tests
+ *       test_IntervalStep.cpp -o run_tests && ./run_tests
  *   or simply: make
  */
 
@@ -32,7 +32,7 @@ static bool approx(float a, float b, float tol = 0.5f) {
 }
 
 // ─── Test-accessor subclasses ─────────────────────────────────────────────────
-namespace TeensyStep4 {
+namespace IntervalStep {
 
     struct StepControlTest : public StepControl {
         void tickAccel() { if (accelTimer.callback) accelTimer.callback(); }
@@ -61,8 +61,8 @@ namespace TeensyStep4 {
         int32_t getA()           const { return A; }
     };
 
-} // namespace TeensyStep4
-using namespace TeensyStep4;
+} // namespace IntervalStep
+using namespace IntervalStep;
 
 // ─── Tick helpers ─────────────────────────────────────────────────────────────
 static void advanceSC(StepControlTest& sc, Stepper& m, int accelTicks) {
@@ -704,7 +704,7 @@ void test_rc_isOk_exhausted() {
 
 int main() {
     printf("╔═══════════════════════════════════════════════════════════╗\n");
-    printf("║         TeensyStep4  ─  Comprehensive Unit Tests         ║\n");
+    printf("║         IntervalStep  ─  Comprehensive Unit Tests         ║\n");
     printf("╚═══════════════════════════════════════════════════════════╝\n");
 
     // ── Stepper ──────────────────────────────────────────────────────────────

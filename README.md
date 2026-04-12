@@ -1,4 +1,4 @@
-# TeensyStep4
+# IntervalStep
 
 Library for controlling stepper motors on Teensy 4.x boards. Designed for smooth, non-blocking motion with support for multiple motors running simultaneously.
 
@@ -38,8 +38,8 @@ Multi-motor synchronization uses a Bresenham line algorithm: the fastest motor i
 ## Basic usage
 
 ```cpp
-#include <TeensyStep4.h>
-using namespace TeensyStep4;
+#include <IntervalStep.h>
+using namespace IntervalStep;
 
 Stepper motor(2, 3);         // step pin, dir pin
 StepControl ctrl;

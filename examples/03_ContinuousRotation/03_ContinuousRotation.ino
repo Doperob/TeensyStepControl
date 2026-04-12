@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 03: Continuous Rotation
+ * IntervalStep - Example 03: Continuous Rotation
  * 
  * Demonstrates velocity-based continuous rotation using RotateControl.
  * The motor spins indefinitely at the set speed until stop() or
@@ -11,9 +11,9 @@
  *   DIR  pin -> Pin 3
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 Stepper motor(2, 3);
 RotateControl controller;
@@ -22,7 +22,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Continuous Rotation Example");
+    Serial.println("IntervalStep - Continuous Rotation Example");
 
     motor
         .setMaxSpeed(12000)      // Target rotation speed (steps/s)

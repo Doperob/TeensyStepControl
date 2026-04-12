@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 04: Speed Control
+ * IntervalStep - Example 04: Speed Control
  * 
  * Demonstrates real-time speed adjustments using RotateControl::setSpeed().
  * Speed can be changed on the fly while the motor is running — the controller
@@ -18,9 +18,9 @@
  *   DIR  pin -> Pin 3
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 Stepper motor(2, 3);
 RotateControl controller;
@@ -42,7 +42,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Speed Control Example");
+    Serial.println("IntervalStep - Speed Control Example");
     Serial.println("Commands: +/- adjust speed | s = stop | e = e-stop | r = reverse | 0-9 = preset");
 
     motor

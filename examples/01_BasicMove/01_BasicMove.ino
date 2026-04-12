@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 01: Basic Move
+ * IntervalStep - Example 01: Basic Move
  * 
  * Demonstrates simple blocking position moves using StepControl.
  * The motor moves to a target position and waits until it arrives
@@ -11,9 +11,9 @@
  *   (Connect to your stepper driver, e.g. A4988, DRV8825, TMC2208)
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 // Define stepper motor (STEP pin, DIR pin)
 Stepper motor(2, 3);
@@ -25,7 +25,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Basic Move Example");
+    Serial.println("IntervalStep - Basic Move Example");
 
     // Configure motor parameters
     motor

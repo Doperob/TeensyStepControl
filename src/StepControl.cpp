@@ -1,7 +1,7 @@
 #include "StepControl.h"
 #include <algorithm>
 
-namespace TeensyStep4
+namespace IntervalStep
 {
     // Static member initialisation
 
@@ -294,4 +294,4 @@ namespace TeensyStep4
         return pendingTarget;
     }
 
-} // namespace TeensyStep4
+} // namespace IntervalStep

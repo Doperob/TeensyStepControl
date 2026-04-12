@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 09: Callbacks & stopAsync
+ * IntervalStep - Example 09: Callbacks & stopAsync
  *
  * Demonstrates:
  *   1. setCallback() — called from ISR when a move finishes.
@@ -11,9 +11,9 @@
  *   DIR  pin -> Pin 3
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 Stepper       motor(2, 3);
 StepControl   stepCtrl;
@@ -40,7 +40,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Callbacks & stopAsync\n");
+    Serial.println("IntervalStep - Callbacks & stopAsync\n");
 
     motor.setMaxSpeed(10000)
          .setAcceleration(15000)

@@ -1,6 +1,6 @@
 #include "Stepper.h"
 
-namespace TeensyStep4
+namespace IntervalStep
 {
     Stepper::Stepper(int stepPin, int dirPin)
         : stepPin(stepPin),
@@ -87,4 +87,4 @@ namespace TeensyStep4
         A = std::abs(delta);
     }
 
-} // namespace TeensyStep4
+} // namespace IntervalStep

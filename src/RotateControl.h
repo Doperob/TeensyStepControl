@@ -4,7 +4,7 @@
 #include <Arduino.h>
 #include <IntervalTimer.h>
 
-namespace TeensyStep4
+namespace IntervalStep
 {
     /**
      * @brief Continuous rotation controller with smooth accel/decel.
@@ -137,4 +137,4 @@ namespace TeensyStep4
         doRotate((int)N);
     }
 
-} // namespace TeensyStep4
+} // namespace IntervalStep

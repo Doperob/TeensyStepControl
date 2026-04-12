@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 08: Pull-In / Pull-Out Speed
+ * IntervalStep - Example 08: Pull-In / Pull-Out Speed
  *
  * Pull-in speed is the minimum speed at which a stepper can start (or stop)
  * without losing steps, even without acceleration.  It depends on the motor's
@@ -14,9 +14,9 @@
  *   DIR  pin -> Pin 3
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 Stepper motor(2, 3);
 StepControl ctrl;
@@ -41,7 +41,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Pull-In Speed Demo\n");
+    Serial.println("IntervalStep - Pull-In Speed Demo\n");
     Serial.println("Label                           Steps     Time");
     Serial.println("──────────────────────────────────────────────");
 

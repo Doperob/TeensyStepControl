@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 05: Multi-Motor
+ * IntervalStep - Example 05: Multi-Motor
  * 
  * Demonstrates controlling two stepper motors independently and
  * in a coordinated fashion. Each motor has its own controller
@@ -13,9 +13,9 @@
  *   Motor Y: STEP -> Pin 4,  DIR -> Pin 5
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 // Two independent motors
 Stepper motorX(2, 3);
@@ -29,7 +29,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Multi-Motor Example");
+    Serial.println("IntervalStep - Multi-Motor Example");
 
     // Motor X: fast, long travel
     motorX

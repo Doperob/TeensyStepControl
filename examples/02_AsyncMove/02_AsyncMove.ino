@@ -1,5 +1,5 @@
 /**
- * TeensyStep4 - Example 02: Async Move
+ * IntervalStep - Example 02: Async Move
  * 
  * Demonstrates non-blocking position moves using moveAsync().
  * The motor moves in the background while the main loop continues
@@ -11,9 +11,9 @@
  *   DIR  pin -> Pin 3
  */
 
-#include <TeensyStep4.h>
+#include <IntervalStep.h>
 
-using namespace TeensyStep4;
+using namespace IntervalStep;
 
 Stepper motor(2, 3);
 StepControl controller;
@@ -24,7 +24,7 @@ void setup()
 {
     Serial.begin(115200);
     delay(500);
-    Serial.println("TeensyStep4 - Async Move Example");
+    Serial.println("IntervalStep - Async Move Example");
 
     motor
         .setMaxSpeed(8000)

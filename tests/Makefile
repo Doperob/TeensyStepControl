@@ -10,8 +10,8 @@ SRCS := ../src/Stepper.cpp \
 all: run_tests
 	./run_tests
 
-run_tests: test_TeensyStep4.cpp $(SRCS) Arduino.h IntervalTimer.h
-	$(CXX) $(CXXFLAGS) $(SRCS) test_TeensyStep4.cpp -o run_tests
+run_tests: test_IntervalStep.cpp $(SRCS) Arduino.h IntervalTimer.h
+	$(CXX) $(CXXFLAGS) $(SRCS) test_IntervalStep.cpp -o run_tests
 
 clean:
 	rm -f run_tests
