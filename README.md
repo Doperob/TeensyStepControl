@@ -1,6 +1,6 @@
 # IntervalStep
 
-Library for controlling stepper motors on Teensy 4.x boards. Designed for smooth, non-blocking motion with support for multiple motors running simultaneously.
+Library for controlling stepper motors on Arduino-compatible boards with interval timer support. Designed for smooth, non-blocking motion with support for multiple motors running simultaneously.
 
 ---
 
@@ -67,6 +67,32 @@ spin.stop();                 // decelerate and stop
 - Max speed: 300,000 steps/s
 - Max acceleration: 500,000 steps/s^2
 - Max 4 concurrent controller instances (StepControl + RotateControl combined)
+
+---
+
+## Board compatibility
+
+The library uses `TimerWrapper.h` to automatically select the correct interval timer implementation for the target board. No changes to your sketch are required -- just install the appropriate library for your platform via the Arduino Library Manager.
+
+| Board / family | Required library |
+|---|---|
+| Teensy 3.x / 4.x | *(none -- IntervalTimer ships with Teensyduino)* |
+| ESP32 / S2 / S3 / C3 | `ESP32TimerInterrupt` by Khoi Hoang |
+| STM32 | `STM32TimerInterrupt` by Khoi Hoang |
+| RP2040 / Pi Pico | `RPI_PICO_TimerInterrupt` by Khoi Hoang |
+| SAMD21 / SAMD51 | `SAMDTimerInterrupt` by Khoi Hoang |
+| nRF52 / nRF52840 | `NRF52_MBED_TimerInterrupt` by Khoi Hoang |
+| AVR (Uno / Mega) | `TimerOne` (+ `TimerThree` on Mega) |
+
+Each controller instance (StepControl or RotateControl) uses two hardware timers internally -- one for step pulses, one for the acceleration ramp. The maximum number of concurrent instances is therefore limited by how many hardware timers the board provides:
+
+- Teensy, ESP32, RP2040, nRF52: up to 4 concurrent instances (8 timers used)
+- SAMD51: up to 3 concurrent instances
+- SAMD21: up to 1 concurrent instance
+- AVR Mega: up to 1 concurrent instance (TimerOne + TimerThree)
+- AVR Uno: not supported (only one timer available)
+
+`digitalWriteFast` is used for step and direction output. On non-Teensy boards this falls back to the standard `digitalWrite` unless your platform provides its own fast write macro.
 
 ---
 

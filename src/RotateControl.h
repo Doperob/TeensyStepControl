@@ -2,7 +2,7 @@
 
 #include "Stepper.h"   // also brings in MaxMotors, MaxInstances
 #include <Arduino.h>
-#include <IntervalTimer.h>
+#include "TimerWrapper.h"  // cross-platform timer abstraction (replaces IntervalTimer)
 
 namespace IntervalStep
 {
@@ -98,8 +98,8 @@ namespace IntervalStep
         Stepper* leadMotor;
         int      motorCount;
 
-        IntervalTimer stepTimer;
-        IntervalTimer accelTimer;
+        TimerWrapper stepTimer;
+        TimerWrapper accelTimer;
 
         volatile bool  running;
         volatile bool  stepTimerActive;
